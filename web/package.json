@@ -1,0 +1,16 @@
+{
+  "name": "docai-phone-demo",
+  "version": "1.0.0",
+  "description": "On-device OCR in the browser (PP-OCR on ONNX Runtime Web), plus checks against the Python pipeline",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "compare": "node test/compare.mjs",
+    "runtime": "node test/web_runtime.mjs"
+  },
+  "devDependencies": {
+    "onnxruntime-node": "1.31.1",
+    "onnxruntime-web": "1.31.1",
+    "pngjs": "7.0.0"
+  }
+}

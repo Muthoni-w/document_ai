@@ -1,0 +1,30 @@
+# --- secrets ---
+.env
+.env.*
+!.env.example
+
+# --- environments & dependencies ---
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+node_modules/
+
+# --- generated (reproducible) ---
+# benchmark images: python bench/make_dataset.py
+data/
+# benchmark run logs
+*.log
+
+# --- large binaries (models ~44 MB, browser runtime ~15 MB) ---
+# Not committed, to keep the repo light; restore them with: python setup_models.py
+models/*.onnx
+web/models/**/*.onnx
+web/vendor/*.wasm
+
+# --- editor / OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

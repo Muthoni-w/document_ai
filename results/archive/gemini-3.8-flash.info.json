@@ -1,0 +1,10 @@
+{
+ "engine": "gemini",
+ "class": "GeminiEngine",
+ "runs_on": "cloud",
+ "load_time_s": 1.394647499999337,
+ "model": "gemini-3.8-flash",
+ "temperature": 0.0,
+ "thinking_level": "low",
+ "max_output_tokens": 2048
+}

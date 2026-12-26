@@ -1,0 +1,10 @@
+rapidocr-onnxruntime==1.4.4
+numpy
+pillow
+opencv-python-headless
+rapidfuzz
+psutil
+pandas
+matplotlib
+tabulate
+google-genai   # cloud engine only

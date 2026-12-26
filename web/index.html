@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>On-device OCR</title>
+<meta name="claude:search" content="A private text-recognition tool that reads a photo of a document entirely inside the browser, with no upload. Take or choose a photo and the page shows the extracted text, the detected lines drawn on the image, and how long recognition took. It also counts network requests to show nothing leaves the device. Also called offline OCR, document scanner, or text extractor.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0b0b);--ink:light-dark(#111111,#f2f2f2);--muted:light-dark(#5c5c5c,#a3a3a3);--mint:#b8f5d0;--mintink:light-dark(#0d5c33,#b8f5d0);--line:light-dark(#e4e4e4,#2a2a2a);--panel:light-dark(#f6f6f6,#161616)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--mint);color:#0b0b0b;padding:28px 20px 24px}
+header div,main{max-width:1100px;margin:0 auto}
+h1{font:700 clamp(32px,7vw,48px)/1.05 "Space Grotesk",system-ui,sans-serif;margin:0 0 10px}
+header p{margin:0;max-width:60ch}
+main{padding:20px}
+#status{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:14px 16px;background:var(--panel);border-radius:10px;margin-bottom:18px}
+#status b{font-weight:600}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--muted);margin-right:6px;vertical-align:baseline}
+.ok .dot{background:#18a957}
+progress{width:160px;height:8px;accent-color:#18a957}
+.model{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:14px}
+.model label{font-weight:600}
+select{font:16px Inter,system-ui,sans-serif;min-height:48px;padding:0 12px;border-radius:10px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);max-width:100%}
+select:focus-visible{outline:3px solid #18a957;outline-offset:2px}
+#modelInfo{color:var(--muted);font-size:14px;flex-basis:100%}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:22px}
+button,label.btn{font:600 16px Inter,system-ui,sans-serif;min-height:48px;padding:0 20px;border-radius:10px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer;display:inline-flex;align-items:center}
+button.ghost,label.ghost{background:transparent;color:var(--ink)}
+button:disabled,label.btn[aria-disabled=true]{opacity:.4;pointer-events:none}
+button:focus-visible,label.btn:focus-within{outline:3px solid #18a957;outline-offset:2px}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+#result{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+@media(max-width:760px){#result{grid-template-columns:minmax(0,1fr)}}
+#result[hidden]{display:none}
+canvas{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.stats div{background:var(--panel);border-radius:8px;padding:10px 12px}
+.stats span{display:block;font-size:13px;color:var(--muted)}
+.stats strong{font:700 24px/1.2 "Space Grotesk",system-ui,sans-serif}
+pre{white-space:pre-wrap;word-break:break-word;background:var(--panel);border-radius:8px;padding:14px;margin:0;font:14px/1.5 ui-monospace,Consolas,monospace;max-height:70vh;overflow:auto}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 8px}
+h2{font:700 20px/1.2 "Space Grotesk",system-ui,sans-serif;margin:0}
+.note{color:var(--muted);font-size:14px;margin-top:26px;max-width:75ch}
+#err{color:#c62828;font-weight:600}
+</style>
+</head>
+<body>
+<header><div>
+  <h1>Text recognition that never leaves this phone</h1>
+  <p>Photograph a document and the text is read right here, in your browser, by an on-device model from our benchmark. Once the model has loaded, switch on airplane mode: it still works.</p>
+</div></header>
+<main>
+  <div id="status" aria-live="polite">
+    <span id="load"><span class="dot"></span><b id="loadMsg">Loading model</b> <progress id="bar" max="1" value="0"></progress> <span id="bytes"></span></span>
+    <span id="net"><span class="dot"></span>Network: <b id="online">checking</b></span>
+    <span id="req">Requests since model loaded: <b id="reqs">0</b></span>
+  </div>
+
+  <div class="model">
+    <label for="model">Model</label>
+    <select id="model" disabled></select>
+    <span id="modelInfo"></span>
+  </div>
+
+  <div class="actions">
+    <label class="btn" aria-disabled="true" id="camL">Take photo<input type="file" id="cam" accept="image/*" capture="environment"></label>
+    <label class="btn ghost" aria-disabled="true" id="pickL">Choose image<input type="file" id="pick" accept="image/*"></label>
+    <button class="ghost" id="sample" disabled>Try a sample invoice</button>
+  </div>
+  <p id="err" role="alert"></p>
+
+  <section id="result" hidden>
+    <div>
+      <div class="row"><h2>Detected lines</h2></div>
+      <canvas id="view"></canvas>
+    </div>
+    <div>
+      <div class="stats">
+        <div><span>Total time</span><strong id="tTotal">–</strong></div>
+        <div><span>Find text</span><strong id="tDet">–</strong></div>
+        <div><span>Read text</span><strong id="tRec">–</strong></div>
+      </div>
+      <div class="row"><h2 id="nLines">Text</h2><button class="ghost" id="copy">Copy text</button></div>
+      <pre id="text"></pre>
+    </div>
+  </section>
+
+  <p class="note">How it works: a text detector finds lines, a recogniser reads them, and ONNX Runtime (14.8 MB, WebAssembly) runs both on this device's CPU, single-threaded. Each model is downloaded once, the first time you choose it; the photo itself is never uploaded. The models are the three on-device engines from our benchmark. The 180-degree orientation step used by the default Python pipeline is left out, because in our benchmark it silently dropped correct lines. The sample invoice is generated test data.</p>
+</main>
+
+<script type="module">
+{
+  const $ = (id) => document.getElementById(id);
+  const MAX_SIDE = 2000;           // same cap as the pipeline; scale big photos once, on decode
+  // The three on-device engines from the laptop benchmark (engines.toml), without the 180-degree classifier.
+  const MODELS = {
+    "v5":    { label: "PP-OCRv5 (default)", det: "models/v5/det.onnx", rec: "models/v5/rec.onnx", dict: "models/v5/dict.json",
+               bytes: 4819576 + 7872351, info: "Newest generation; most accurate on-device engine in the benchmark. 12.7 MB." },
+    "v4-en": { label: "PP-OCRv4 + English recogniser", det: "models/v4/det.onnx", rec: "models/v4-en/rec.onnx", dict: "models/v4-en/dict.json",
+               bytes: 4745517 + 7653044, info: "Previous generation with an English-only recogniser (95 characters). 12.4 MB." },
+    "v4":    { label: "PP-OCRv4 (default model)", det: "models/v4/det.onnx", rec: "models/v4/rec.onnx", dict: "models/v4/dict.json",
+               bytes: 4745517 + 10857958, info: "Previous generation, recogniser trained mainly on Chinese: often drops spaces in English. 15.6 MB." },
+  };
+  const WASM_BYTES = 14848852;
+  const loaded = new Set(), detCache = {};       // models ready in the worker; detector bytes shared by v4 and v4-en
+  let worker, sampleBlob, current = "v5", readyAt = Infinity, pending = null;
+
+  // One request at a time to the OCR worker; resolves with its reply.
+  const ask = (msg, transfer = []) => new Promise((resolve, reject) => {
+    pending = { resolve, reject };
+    worker.postMessage(msg, transfer);
+  });
+
+  // --- privacy check: count every network request made after the model is ready ---
+  const countReqs = () => {
+    const n = performance.getEntriesByType("resource").filter((e) => e.startTime > readyAt).length;
+    $("reqs").textContent = n;
+  };
+  new PerformanceObserver(countReqs).observe({ type: "resource", buffered: true });
+  const net = () => {
+    $("online").textContent = navigator.onLine ? "online" : "offline (nothing can be sent)";
+    $("net").classList.toggle("ok", !navigator.onLine);
+  };
+  addEventListener("online", net); addEventListener("offline", net); net();
+
+  async function fetchBytes(url, onBytes) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+    const reader = res.body.getReader(), parts = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value); got += value.length; onBytes(value.length);
+    }
+    const out = new Uint8Array(got); let o = 0;
+    for (const p of parts) { out.set(p, o); o += p.length; }
+    return out;
+  }
+
+  const setBusy = (busy) => {
+    for (const id of ["camL", "pickL"]) busy ? $(id).setAttribute("aria-disabled", "true") : $(id).removeAttribute("aria-disabled");
+    $("sample").disabled = busy; $("model").disabled = busy;
+  };
+
+  function progress(total) {
+    let got = 0;
+    $("bar").hidden = false; $("bar").value = 0;
+    return (n) => { got += n; $("bar").value = got / total; $("bytes").textContent = `${(got / 1e6).toFixed(1)} / ${(total / 1e6).toFixed(1)} MB`; };
+  }
+
+  function markReady() {
+    readyAt = performance.now();                  // the privacy counter restarts after every model load
+    countReqs();
+    $("bar").hidden = true; $("bytes").textContent = "";
+    $("loadMsg").textContent = `${MODELS[current].label} ready on this device`;
+    $("load").classList.add("ok");
+    setBusy(false);
+  }
+
+  // Download a model the first time it is chosen; afterwards switching is instant.
+  async function useModel(id) {
+    current = id;
+    $("modelInfo").textContent = MODELS[id].info;
+    if (loaded.has(id)) { markReady(); return; }
+    const m = MODELS[id];
+    setBusy(true); $("load").classList.remove("ok"); readyAt = Infinity;
+    $("loadMsg").textContent = `Loading ${m.label}`;
+    const tick = progress(m.bytes);
+    const [det, rec, dict] = await Promise.all([
+      detCache[m.det] ? (tick(detCache[m.det].length), detCache[m.det]) : fetchBytes(m.det, tick),
+      fetchBytes(m.rec, tick),
+      fetch(m.dict).then((r) => r.json()),
+    ]);
+    detCache[m.det] = det;
+    $("bytes").textContent = "starting the model…";
+    const detCopy = det.slice();                  // keep our copy; the worker gets its own
+    await ask({ type: "load", id, det: detCopy.buffer, rec: rec.buffer, dict }, [detCopy.buffer, rec.buffer]);
+    loaded.add(id);
+    markReady();
+  }
+
+  async function load() {
+    $("model").innerHTML = Object.entries(MODELS).map(([id, m]) => `<option value="${id}">${m.label}</option>`).join("");
+    $("loadMsg").textContent = "Loading the runtime";
+    const wasm = await fetchBytes("vendor/ort-wasm-simd-threaded.wasm", progress(WASM_BYTES));
+    worker = new Worker("worker.js", { type: "module" });
+    worker.onmessage = ({ data }) => {
+      const p = pending; pending = null;
+      if (!p) return;
+      data.type === "error" ? p.reject(new Error(data.message)) : p.resolve(data);
+    };
+    worker.onerror = (e) => { const p = pending; pending = null; p?.reject(new Error(e.message || "worker failed")); };
+    await ask({ type: "init", wasm: wasm.buffer }, [wasm.buffer]);
+    // fetch everything else the page may need *before* the request counter starts
+    sampleBlob = await (await fetch("samples/invoice.png")).blob();
+    await Promise.all(['700 24px "Space Grotesk"', '600 16px Inter', '400 16px Inter'].map((f) => document.fonts.load(f).catch(() => {})));
+    await useModel(current);
+  }
+
+  $("model").addEventListener("change", (e) =>
+    useModel(e.target.value).catch((err) => { $("err").textContent = `The model could not load: ${err.message}`; setBusy(false); }));
+
+  async function toRGBA(blob) {
+    const bmp = await createImageBitmap(blob, { imageOrientation: "from-image" });   // respects phone rotation
+    const s = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+    const w = Math.round(bmp.width * s), h = Math.round(bmp.height * s);
+    const c = new OffscreenCanvas(w, h), g = c.getContext("2d");
+    g.drawImage(bmp, 0, 0, w, h);
+    return { img: g.getImageData(0, 0, w, h), bmp, w, h };
+  }
+
+  function draw(bmp, w, h, segs, scale) {
+    const cv = $("view"), g = cv.getContext("2d");
+    cv.width = w; cv.height = h;
+    g.drawImage(bmp, 0, 0, w, h);
+    g.lineWidth = Math.max(2, w / 500); g.strokeStyle = "#18a957"; g.fillStyle = "rgba(184,245,208,.25)";
+    for (const box of segs) {
+      g.beginPath();
+      box.forEach(([x, y], i) => (i ? g.lineTo(x * scale.x, y * scale.y) : g.moveTo(x * scale.x, y * scale.y)));
+      g.closePath(); g.fill(); g.stroke();
+    }
+  }
+
+  async function process(blob) {
+    $("err").textContent = "";
+    $("result").hidden = false;
+    $("text").textContent = "Reading…"; $("nLines").textContent = "Text";
+    for (const id of ["tTotal", "tDet", "tRec"]) $(id).textContent = "…";
+    await new Promise((r) => setTimeout(r, 30));   // let the page paint before the CPU-heavy work
+    try {
+      const { img, bmp, w, h } = await toRGBA(blob);
+      $("text").textContent = "Reading on this device… (about half a minute on a phone)";
+      setBusy(true);
+      const used = current;
+      const { res } = await ask({ type: "run", id: used, img: { data: img.data, width: w, height: h } }, [img.data.buffer]);
+      // boxes are in the pipeline's (possibly 32-rounded) coordinates; map them back onto the photo
+      draw(bmp, w, h, res.boxes, { x: w / res.size[0], y: h / res.size[1] });
+      $("tTotal").textContent = `${(res.ms.total / 1000).toFixed(1)} s`;
+      $("tDet").textContent = `${(res.ms.detect / 1000).toFixed(1)} s`;
+      $("tRec").textContent = `${(res.ms.recognise / 1000).toFixed(1)} s`;
+      $("nLines").textContent = `Text · ${res.lines.length} lines · ${MODELS[used].label}`;
+      $("text").textContent = res.text || "No text found. Try a closer, sharper photo.";
+    } catch (e) {
+      $("err").textContent = `Could not read this image: ${e.message}`;
+      $("text").textContent = "";
+    }
+    setBusy(false);
+    countReqs();
+  }
+
+  for (const id of ["cam", "pick"]) $(id).addEventListener("change", (e) => { const f = e.target.files[0]; if (f) process(f); e.target.value = ""; });
+  $("sample").addEventListener("click", () => process(sampleBlob));
+  $("copy").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText($("text").textContent); $("copy").textContent = "Copied"; }
+    catch { $("copy").textContent = "Select and copy"; }
+    setTimeout(() => ($("copy").textContent = "Copy text"), 1500);
+  });
+
+  load().catch((e) => { $("err").textContent = `The model could not load: ${e.message}`; });
+}
+</script>
+</body>
+</html>

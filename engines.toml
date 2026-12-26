@@ -1,0 +1,57 @@
+# OCR engines available for benchmarking and the CLI.
+# Each [section] is one engine; "class" points at its OCREngine subclass,
+# every other key is passed to that class as configuration.
+# To compare a new model or a variant, add a section here.
+
+[rapidocr]
+class = "docai.engines.rapidocr_engine:RapidOCREngine"
+# Uses RapidOCR's bundled PP-OCRv4 models (det 4.7 MB, rec 10.9 MB, cls 0.6 MB).
+# The default recogniser is trained mainly on Chinese text.
+
+[rapidocr-en]
+class = "docai.engines.rapidocr_engine:RapidOCREngine"
+# Same detector as [rapidocr]; only the recogniser changes, so any difference
+# is attributable to the English recognition model (7.7 MB, 95-char dictionary).
+# Source: modelscope.cn/models/RapidAI/RapidOCR v3.10.0
+# SHA256 e8770c967605983d1570cdf5352041dfb68fa0c21664f49f47b155abd3e0e318
+rec_model_path = "models/en_PP-OCRv4_rec_mobile.onnx"
+
+[rapidocr-v5]
+class = "docai.engines.rapidocr_engine:RapidOCREngine"
+# PP-OCRv5 mobile generation: new detector (4.8 MB) + English recogniser (7.9 MB).
+# Source: modelscope.cn/models/RapidAI/RapidOCR v3.10.0
+# det SHA256 4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae
+# rec SHA256 c3461add59bb4323ecba96a492ab75e06dda42467c9e3d0c18db5d1d21924be8
+det_model_path = "models/ch_PP-OCRv5_det_mobile.onnx"
+rec_model_path = "models/en_PP-OCRv5_rec_mobile.onnx"
+
+[rapidocr-v5-nocls]
+class = "docai.engines.rapidocr_engine:RapidOCREngine"
+# Same as [rapidocr-v5] with the 180-degree orientation classifier switched off.
+# Found while porting to the phone: the default classifier (PaddleOCR 2.0 mobile) wrongly
+# flips some lines, which are then read upside down, score < 0.5 and are silently dropped.
+# This is the configuration the phone demo runs (web/ocr.js).
+det_model_path = "models/ch_PP-OCRv5_det_mobile.onnx"
+rec_model_path = "models/en_PP-OCRv5_rec_mobile.onnx"
+use_cls = false
+
+# Cloud engines. Need GEMINI_API_KEY in .env (never put the key here).
+# Models your key can use:  python -m docai.engines.gemini_engine --list-models
+
+["gemini-3.1-flash-lite"]   # quoted: dots in TOML section names would otherwise nest
+class = "docai.engines.gemini_engine:GeminiEngine"
+# Cloud baseline used in the benchmark.
+# (gemini-2.5-flash was tried first but returns 404 "no longer available to new users".)
+model = "gemini-3.1-flash-lite"
+temperature = 0.0
+thinking_level = "minimal"  # OCR needs no reasoning
+max_output_tokens = 2048    # cost guard: a full page needs ~200-370 output tokens
+
+["gemini-3.8-flash"]
+class = "docai.engines.gemini_engine:GeminiEngine"
+# Tried first; abandoned for the full run: median 86 s/page (63-164 s) over 6 pages.
+# Partial results kept in results/archive/.
+model = "gemini-3.8-flash"
+temperature = 0.0
+thinking_level = "low"   # "minimal" is rejected by this model (400 INVALID_ARGUMENT)
+max_output_tokens = 2048

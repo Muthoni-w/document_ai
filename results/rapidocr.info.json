@@ -1,0 +1,6 @@
+{
+ "engine": "rapidocr",
+ "class": "RapidOCREngine",
+ "runs_on": "device",
+ "load_time_s": 0.39911539999957313
+}

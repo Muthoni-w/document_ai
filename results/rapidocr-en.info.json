@@ -1,0 +1,7 @@
+{
+ "engine": "rapidocr-en",
+ "class": "RapidOCREngine",
+ "runs_on": "device",
+ "load_time_s": 0.22362900000007357,
+ "rec_model_path": "models/en_PP-OCRv4_rec_mobile.onnx"
+}

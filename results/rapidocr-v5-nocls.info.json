@@ -1,0 +1,9 @@
+{
+ "engine": "rapidocr-v5-nocls",
+ "class": "RapidOCREngine",
+ "runs_on": "device",
+ "load_time_s": 0.4512648999989324,
+ "det_model_path": "models/ch_PP-OCRv5_det_mobile.onnx",
+ "rec_model_path": "models/en_PP-OCRv5_rec_mobile.onnx",
+ "use_cls": false
+}
